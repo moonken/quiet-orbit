@@ -3,7 +3,7 @@
  const write=(id,str)=>{if($(id).textContent!==String(str))$(id).textContent=str};
  const pad=x=>String(x).padStart(2,'0'),time=t=>pad(Math.floor(t/60))+':'+pad(Math.floor(t%60));
  const coarse=matchMedia('(pointer:coarse)').matches;
- const options={low:false,reduce:matchMedia('(prefers-reduced-motion: reduce)').matches,sens:100,sound:true,best:0,bestReturn:0,bestRank:""};
+ const options={low:false,reduce:matchMedia('(prefers-reduced-motion: reduce)').matches,sens:100,sound:true,best:0,bestReturn:0,bestRank:"",wreckBest:0};
  try{Object.assign(options,JSON.parse(localStorage.getItem('quiet-orbit.settings-v1')||'{}'))}catch{}
  function save(){try{localStorage.setItem('quiet-orbit.settings-v1',JSON.stringify(options))}catch{}}
  let world;
@@ -102,27 +102,32 @@
    refresh()
  }
  function baseLayer(flying){
-   hud.classList.toggle('flight',flying);
+   hud.classList.toggle('flight',flying);if(!flying)hud.classList.remove('wreck-flight');
    for(const k of ['task','reticle','target','warning','message','instruction','clock','vitals','tuner','keys','nav','showmap'])show(k,!flying);
    for(const k of ['flightInfo','align','flightToast','flightHelp','thrust','boost'])show(k,flying);
-   show('ghostGap',false);
+   show('ghostGap',false);show('hullRead',false);show('alignAlt',false);
  }
  function trainingLabel(){
    write('recordStatus',bestFlight?'个人最佳 '+stopwatch(bestFlight.time)+' · '+bestFlight.hits+'/4 穿环':'首次返航后解锁个人幽灵');
  }
  trainingLabel();
- function launch(again=false){
-   retry=again;flight=Escape.create();opponent=bestFlight;report=null;flyToast=0;scoreAt=0;
+ function launch(again=false,route='normal'){
+   retry=again;flight=Escape.create(route);opponent=route==='normal'?bestFlight:null;report=null;flyToast=0;scoreAt=0;
    release();view('game');baseLayer(true);audio();
    if(ambient)ambient.gain.value=.038;
    chime(52,124,1.5,.26,'triangle');
    motif([[73.42,0,1.8,.19],[110,.23,2.2,.13],[146.83,.45,2.5,.11],[220,.9,1.8,.09]]);
-   write('flightHelp',coarse?'摇杆驾驶 · 长按加速':'WASD / 方向键驾驶 · 长按空格加速 · 松开充能');
+   write('flightCaption',route==='wreck'?'GRAVEYARD RUN / 08':'RETURN VECTOR / 07');
+   if(route==='wreck')write('flightHelp','蓝圈宽，金圈窄且补能 · 红色残骸会撞击船体');
+   else write('flightHelp',coarse?'摇杆驾驶 · 长按加速':'WASD / 方向键驾驶 · 长按空格加速 · 松开充能');
    refreshFlight()
  }
  function refreshFlight(){
-   const f=flight,g=Escape.gate(f),d=g?g.z-f.d:0;
-   write('flightGoal',f.age<1.65?'正在脱离观测站':g?'引导环 '+pad(f.next+1)+'　/　已通过 '+f.hits+' 道':'锁定返航航线')
+   const f=flight,g=Escape.gate(f),d=g?g.z-f.d:0,alt=f.route==='wreck';
+   show('hullRead',alt);show('alignAlt',alt);
+   hud.classList.toggle('wreck-flight',alt);
+   if(alt)write('hullRead','船体 '+f.hull+'%　/　金门 '+f.shortcut+'/4');
+   write('flightGoal',f.age<1.65?'正在脱离观测站':g?(alt?'分岔 ':'引导环 ')+pad(f.next+1)+'　/　已通过 '+f.hits+' 道':'锁定返航航线')
    show('align',!!g&&f.age>=1.65);
    write('thrustText',(f.boost?'冲刺':f.energy<.01?'松开充能':'推进')+' '+Math.round(f.energy*100)+'%');
    $('charge').style.width=(f.energy*100)+'%';
@@ -132,8 +137,9 @@
     write('ghostGap',opponent.time<f.age&&f.d<364?'个人幽灵 · 已抵达':Math.abs(delta)<.5?'个人幽灵 · 并行':'个人幽灵 · '+(delta>0?'领先 ':'落后 ')+Math.abs(delta).toFixed(1)+' m')
    }
    if(g){
-    write('alignText',(Math.max(0,Math.ceil(d)))+' m'+(Math.hypot(f.x-g.x,f.y-g.y)<.98?' · 已对准':''));
-    for(const [id,x,y] of [['alignGate',g.x,g.y],['alignShip',f.x,f.y]]){
+    const ready=Math.min(Math.hypot(f.x-g.x,f.y-g.y),alt?Math.hypot(f.x-g.altX,f.y-g.altY):Infinity)<.98;
+    write('alignText',(Math.max(0,Math.ceil(d)))+' m'+(ready?' · 已对准':alt?' · 蓝宽 / 金补能':''));
+    for(const [id,x,y] of [['alignGate',g.x,g.y],['alignAlt',g.altX||0,g.altY||0],['alignShip',f.x,f.y]]){
      const el=$(id);
      el.style.left=(50+100*x/18)+'%';el.style.top=(50-100*y/11)+'%';
     }
@@ -150,8 +156,12 @@
  function flightEvents(dt){
    flyToast-=dt;
    for(const e of flight.events){
+    if(e.type==='impact'){
+     $('flightToast').dataset.style='miss';write('flightToast','船体撞击 · 推进受损');
+     flyToast=1.58;chime(118,38,.58,.28,'triangle');continue
+    }
     const ok=e.type!=='miss';
-    write('flightToast',e.type==='perfect'?'精准穿环':ok?'信标已锁定':'错过引导环');
+    write('flightToast',e.cut?'金门通过 · 推进补能':e.type==='perfect'?'精准穿环':ok?'信标已锁定':'错过引导环');
     $('flightToast').dataset.style=ok?'':'miss';flyToast=1.62;
     if(ok)motif([[293.66+e.index*36,0,.54,.18],[440+e.index*54,.08,.8,.12],[587.33+e.index*72,.18,.87,.12]]);
     else chime(167,68,.38,.17,'triangle')
@@ -211,13 +221,17 @@
    const inGame=mode==='game',won=flight?.end==='safe',end=kind==='end';
    for(const k of ['mapPanel','help','prefs','debrief'])show(k,k===kind||k==='debrief'&&end);
    show('flightLog',false);
-   show('pauseSettings',kind==='pause');show('restartFlight',end&&!!flight);show('leave',inGame||kind==='help');
+   show('pauseSettings',kind==='pause');show('restartFlight',end&&!!flight);
+   write('restartFlight',flight?.route==='wreck'?'重跑残骸航道':'再飞一次 · 不计全程纪录');
+   show('leave',(inGame||kind==='help')&&!(end&&flight?.route==='wreck'));
    write('chapter',({mapPanel:'U–07   /   LAYOUT',help:'MISSION   /   07',prefs:'SYSTEM',pause:'STANDBY',end:won?'SIGNAL RECEIVED':'LINK LOST'})[kind]);
-   write('title',({mapPanel:'观测站平面图',help:'任务简报',prefs:'声音与画面',pause:'任务暂停',end:won?'撤离成功':flight?.end==='drift'?'返航信号不足':s.end==='timeout'?'错过撤离窗口':'信号中断'})[kind]);
-   write('confirm',end?'从观测站重来':inGame?'返回任务':kind==='help'?'进入观测站':'完成');
+   write('title',({mapPanel:'观测站平面图',help:'任务简报',prefs:'声音与画面',pause:'任务暂停',end:won?(flight?.route==='wreck'?'残骸航道通过':'撤离成功'):flight?.end==='wreck'?'船体损毁':flight?.end==='drift'?'返航信号不足':s.end==='timeout'?'错过撤离窗口':'信号中断'})[kind]);
+   write('confirm',end?(flight?.route==='wreck'?'返回主界面':'从观测站重来'):inGame?'返回任务':kind==='help'?'进入观测站':'完成');
    if(kind==='mapPanel')map();
    if(end){
-     const grade=won?Escape.grade(flight,s.integrity,retry):'';
+     const alt=flight?.route==='wreck';
+     const grade=won?(alt?(flight.shortcut>=3&&flight.hits===4&&!flight.damage?'S':flight.hits===4?'A':'B'):Escape.grade(flight,s.integrity,retry)):'';
+     if(alt&&won&&!flight.damage&&flight.hits===4){options.wreckBest=Math.min(options.wreckBest||Infinity,flight.age);save()}
      const total=s.t+(flight?.age||0);
      if(won){
        if(!retry){
@@ -231,18 +245,21 @@
      if(grade){
        const rank=document.createElement('div'),letter=document.createElement('b');
        rank.className='rank';letter.textContent=grade;
-       rank.append(letter, grade==='S'?'同步轨道 · 全程无重试':grade==='A'?'完整航线 · 4 道已通过':'返航航线 · 救生舱已回收');box.append(rank)
+       rank.append(letter, alt&&grade==='S'?'无伤穿越 · 至少三道金门':grade==='S'?'同步轨道 · 全程无重试':grade==='A'?'完整航线 · 4 道已通过':'返航航线 · 救生舱已回收');box.append(rank)
      }
      for(const line of [
+       alt?(won?'航道已通过。试着用金门补能，或走蓝门练习无伤。':'绕开红线标出的实体残骸；每组通过一个门就行。') :
        won?'地球收到了完整的观测数据。第七观测站失联 19 天后，救生舱进入返航轨道。':
        flight?'至少需要穿过两道引导环。用下方定位框把琥珀点（救生舱）移向蓝圈（环心），可以直接重飞。':
        s.end==='timeout'?'系统上线后，立即返回观测厅，沿北侧绿灯廊桥前进，在终点按住撤离键。':'巡检机充能时，侧移避开干扰。匹配圆环颜色发射脉冲，可让它短暂休眠。',
        flight?'通过 '+flight.hits+'/4　精准 '+flight.perfect+'/4　返航 '+stopwatch(flight.age):'任务用时 '+time(s.t),
+       alt?'金门 '+flight.shortcut+'/4　碰撞 '+flight.damage+' 次　船体 '+flight.hull+'%':'',
+       alt&&options.wreckBest?'本机最快无伤全通 '+stopwatch(options.wreckBest):'',
        !retry&&flight?'本次全程 '+time(total)+'　出站稳定度 '+s.integrity+'%':'',
-       retry?'飞行演练 · 不计入全程纪录':'',
-       options.bestReturn?'本机最快 '+time(options.bestReturn)+'　最高 '+options.bestRank+' 级':''
+       retry&&!alt?'飞行演练 · 不计入全程纪录':'',
+       !alt&&options.bestReturn?'本机最快 '+time(options.bestReturn)+'　最高 '+options.bestRank+' 级':''
      ])if(line){const p=document.createElement('p');p.textContent=line;box.append(p)}
-     if(flight){
+     if(flight&&!alt){
       const log=Telemetry.capture(flight),newBest=won&&Telemetry.beats(log,bestFlight);
       if(newBest){bestFlight=log;try{Telemetry.persist(localStorage,log)}catch{}}
       showReport(log,opponent,newBest)
@@ -275,11 +292,12 @@
    c.fillStyle='#fff';c.strokeStyle='#000';c.beginPath();c.moveTo(0,-18);c.lineTo(-11,12);c.lineTo(0,7);c.lineTo(11,12);c.closePath();c.stroke();c.fill();c.restore();
    write('mapGoal','白色箭头是你。'+Station.objective(s)+'。')
  }
+ $('wreck').onclick=()=>{s=Station.create();launch(true,'wreck')};
  $('training').onclick=()=>{s=Station.create();launch(true)};
  $('begin').onclick=start;$('brief').onclick=()=>modal('help');$('settings').onclick=$('pauseSettings').onclick=()=>modal('prefs');
  $('pause').onclick=()=>modal('pause');$('showmap').onclick=()=>modal('mapPanel');$('leave').onclick=menu;
- $('restartFlight').onclick=()=>launch(true);
- $('confirm').onclick=()=>panel==='help'||panel==='end'?start():resume();
+ $('restartFlight').onclick=()=>launch(true,flight?.route||'normal');
+ $('confirm').onclick=()=>panel==='end'&&flight?.route==='wreck'?menu():panel==='help'||panel==='end'?start():resume();
  function active(){return mode==='game'&&!panel&&!(flight?flight.end:s.end)}
  document.addEventListener('pointerlockchange',()=>{
    const was=locked;locked=document.pointerLockElement===hud;

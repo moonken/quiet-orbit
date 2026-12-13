@@ -164,3 +164,12 @@ input[type=checkbox]{width:20px;height:20px}
 @media (max-width:460px){#thrust{min-width:86px;padding:6px 8px}}
 #recordStatus{display:block;margin:7px 0 0 11px;color:#8cb7c4;font:11px monospace;letter-spacing:.05em}
 @media(pointer:fine) and (max-width:560px){#thrust{bottom:calc(var(--bt) + 65px);min-width:80px}#flightHelp{font-size:11px;white-space:normal}}
+#flightMenu{display:flex;flex-wrap:wrap;column-gap:11px;margin-top:12px}
+#flightMenu button{margin:0;min-height:35px;height:auto;padding:6px 10px}
+#wreck{font-size:13px;color:#161826;background:#eac08c;border:1px solid #ffdda4;font-weight:700}
+#wreck span{font:10px monospace;margin-right:7px;color:#422c20}
+#flightMenu #training{margin-top:0;color:#c6e6f0}
+#hullRead{font:12px monospace;color:#ffdaab;letter-spacing:.03em;margin:0 0 8px}
+#alignAlt{width:15px;height:15px;border:1px solid #ffbc71;background:#d995423e}
+@media(pointer:coarse){#hud.wreck-flight #flightHelp{display:block;bottom:calc(var(--bt) + 121px);left:50%;right:auto;transform:translateX(-50%);font-size:10px;width:max-content;max-width:80vw}}
+@media(pointer:coarse) and (orientation:landscape) and (max-height:465px){#hud.wreck-flight #flightHelp{display:none}}
