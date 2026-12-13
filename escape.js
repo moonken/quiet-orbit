@@ -10,8 +10,15 @@ const Escape=(()=>{
  ]);
  const slim=1.36,wreckRadius=2.44;
  const gateRadius=2.72, bounds=[6.75,3.9], cruise=18, clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
- function create(route='normal'){const wreck=route==='wreck';return {route,damage:0,hull:100,touch:0,shortcut:0,collided:[],age:0,d:0,x:0,y:0,vx:0,vy:0,hits:0,perfect:0,next:0,end:'',energy:.72,boost:false,recharge:false,trace:[[0,0,0,0]],recordAt:.1,events:[],gates:(wreck?wreckLayout:layout).map(([z,x,y,altX,altY])=>({z,x,y,altX,altY,res:''}))}}
+ function create(route='normal'){const storm=route==='storm',wreck=route!=='normal';return {route:wreck?'wreck':'normal',storm,brake:false,velocity:0,damage:0,hull:100,touch:0,shortcut:0,collided:[],age:0,d:0,x:0,y:0,vx:0,vy:0,hits:0,perfect:0,next:0,end:'',energy:.72,boost:false,recharge:false,trace:[[0,0,0,0]],recordAt:.1,events:[],gates:(wreck?wreckLayout:layout).map(([z,x,y,altX,altY])=>({z,x,y,altX,altY,res:''}))}}
  function gate(f){return f.gates[f.next]}
+ const spins=[[.22,.30],[1.1,-.33],[-.62,.36],[2.05,-.39]];
+ function angle(f,i,t=f.age){return f.storm?spins[i][0]+spins[i][1]*t:0}
+ function rotate(x,y,a){const c=Math.cos(a),s=Math.sin(a);return [x*c-y*s,x*s+y*c]}
+ function pose(f,i,t=f.age){
+   const g=f.gates[i],a=angle(f,i,t);
+   return {blue:rotate(g.x,g.y,a),gold:rotate(g.altX||0,g.altY||0,a)}
+ }
  function impact(x,y,z,a,b,c,box){
    let near=0,far=1;
    for(const [u,v,mid,half] of [[x,a,box[0],box[3]*.5+.43],[y,b,box[1],box[4]*.5+.30],[z,c,box[2],box[5]*.5+.8]]){
@@ -23,7 +30,7 @@ const Escape=(()=>{
    }
    return true
  }
- function tick(f,dt,side=0,up=0,thrust=false){
+ function tick(f,dt,side=0,up=0,thrust=false,braking=false){
   if(f.end||!dt||!Number.isFinite(dt)||dt<0)return;
   f.age+=dt;
   if(f.age<1.65){
@@ -38,20 +45,25 @@ const Escape=(()=>{
   f.x=clamp(x+f.vx*dt,-bounds[0],bounds[0]);f.y=clamp(y+f.vy*dt,-bounds[1],bounds[1]);
   if(!thrust)f.recharge=false;
   f.touch=Math.max(0,f.touch-dt);
-  f.boost=f.touch<=0&&thrust&&!f.recharge&&f.energy>0;
-  f.energy=clamp(f.energy+(f.boost?-.34:!thrust?.088:0)*dt,0,1);
+  f.brake=f.storm&&braking;
+  f.boost=!f.brake&&f.touch<=0&&thrust&&!f.recharge&&f.energy>0;
+  f.energy=clamp(f.energy+(f.boost?-.34:(!thrust||f.brake)?.088:0)*dt,0,1);
   if(f.energy<=0)f.recharge=true;
-  f.d=Math.min(364,f.d+cruise*dt*(1+.25*Math.min(1,f.d/350))*(f.boost?1.55:1)*(f.touch>0?.62:1));
+  f.velocity=cruise*(1+.25*Math.min(1,f.d/350))*(f.brake?.52:f.boost?1.55:1)*(f.touch>0?.62:1);
+  f.d=Math.min(364,f.d+f.velocity*dt);
   if(f.route==='wreck'&&f.touch<=0){
    for(let i=0;i<debris.length;i++){
-    if(f.collided.includes(i)||!impact(x,y,d,f.x,f.y,f.d,debris[i]))continue;
+    if(f.collided.includes(i)||Math.abs(debris[i][2]-d)>10)continue;
+    const n=Math.floor(i/3),p=rotate(x,y,-angle(f,n,f.age-dt)),q=rotate(f.x,f.y,-angle(f,n));
+    if(!impact(...p,d,...q,f.d,debris[i]))continue;
     f.collided.push(i);f.touch=1.15;f.hull=Math.max(0,f.hull-35);f.energy=Math.max(0,f.energy-.25);f.damage++;
     f.events.push({type:'impact'});break
    }
   }
   while(gate(f)&&f.d>=gate(f).z){
    const g=gate(f),a=(g.z-d)/(f.d-d),px=x+(f.x-x)*a,py=y+(f.y-y)*a;
-   const off=Math.hypot(px-g.x,py-g.y),alt=f.route==='wreck'?Math.hypot(px-g.altX,py-g.altY):Infinity;
+   const points=pose(f,f.next,f.age-dt*(1-a));
+   const off=Math.hypot(px-points.blue[0],py-points.blue[1]),alt=f.route==='wreck'?Math.hypot(px-points.gold[0],py-points.gold[1]):Infinity;
    const cut=alt<slim,err=Math.min(off,alt),cap=f.route==='wreck'?wreckRadius:gateRadius;
    g.at=f.age-dt*(1-a);g.err=err;g.cut=cut;
    g.res=cut?(alt<.73?'perfect':'hit'):off<.98?'perfect':off<cap?'hit':'miss';
@@ -70,6 +82,6 @@ const Escape=(()=>{
  function grade({hits,perfect},integrity,retry=false){
   return !retry&&hits===layout.length&&perfect>=2&&integrity>=80?'S':hits===layout.length?'A':'B'
  }
- return {create,tick,gate,grade,layout,gateRadius,bounds,wreckLayout,wreckRadius,slim,debris,impact};
+ return {create,tick,gate,grade,layout,gateRadius,bounds,wreckLayout,wreckRadius,slim,debris,impact,angle,pose};
 })();
 if(typeof module!=='undefined')module.exports=Escape;

@@ -74,9 +74,10 @@ function BuildWreck(T,scene){
    }
    if(i%3!==0)for(let j=0;j<4;j++)bar(o,amber,(j/3-.5)*(w-.36),0,k/2+.14,.14,h*.26,.035);
   }
+  const rotor=group(g);rotor.add(wreck);
   const entries=[[x,y,Escape.wreckRadius,ice,'WIDE'],[cutX,cutY,Escape.slim,amber,'CUT']];
   const gates=entries.map(([x,y,r,light,name],i)=>{
-   const p=group(g,x,y,0),moving=group(p);
+   const p=group(rotor,x,y,0),moving=group(p);
    const edge=ring(p,r,.059,light),tube=ring(p,r+.32,.064,i?brass:skin);
    const tick=ring(moving,r+.45,.015,light);
    for(let n=0;n<8;n++){
@@ -89,7 +90,7 @@ function BuildWreck(T,scene){
    const wave=ring(p,r,.045,won);wave.visible=false;
    return {p,edge,tube,tick,moving,light,wave};
   });
-  return {g,gates}
+  return {g,gates,rotor}
  });
  const escapeMotes=new Float32Array(45*3),p=new T.BufferAttribute(escapeMotes,3);
  const spark=new T.Points(new T.BufferGeometry().setAttribute('position',p),new T.PointsMaterial({
@@ -100,10 +101,11 @@ function BuildWreck(T,scene){
  function draw(f,reduced){
   root.visible=f.route==='wreck';
   if(!root.visible)return;
-  sections.forEach(({g,gates},i)=>{
+  sections.forEach(({g,gates,rotor},i)=>{
    const s=f.gates[i],rem=s.z-f.d;
    g.visible=rem>-25&&rem<165;
    if(!g.visible)return;
+   rotor.rotation.z=Escape.angle(f,i);
    gates.forEach(({edge,moving,light,wave},j)=>{
     const valid=!!s.res&&s.res!=='miss'&&Number(s.cut)===j;
     edge.material=valid?won:light;

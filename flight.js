@@ -142,16 +142,18 @@ function BuildFlight(T,planet){
  const farLight=glow(jump,0x68cde9,0,0,-50,77,61,.56);
  const beam=glow(jump,0x76e7fd,0,0,-48,54,1.08,.42);
  let boostFx=0,priorAge=0;
- let field;
+ let field,rift;
  const cameraTarget=new T.Vector3();
  function draw(renderer,f,ratio,reduced,record){
   const dt=f.age>=priorAge?Math.min(.2,f.age-priorAge):1;
   priorAge=f.age;boostFx+=((f.boost?1:0)-boostFx)*Math.min(1,dt*6.8);
   const surge=f.hits>=2?Math.max(0,Math.min(1,(f.d-328)/36)):0;
-  cam.aspect=ratio;cam.fov=(ratio<.8?76:59)+(reduced?0:surge*8.5+boostFx*4.8);cam.updateProjectionMatrix();
+  cam.aspect=ratio;cam.fov=(ratio<.8?76:59)+(reduced?0:surge*(f.storm?13:8.5)+boostFx*4.8-(f.brake?2.5:0));cam.updateProjectionMatrix();
   const alt=f.route==='wreck';
   if(alt){field??=BuildWreck(T,scene)}
   field?.draw(f,reduced);
+  if(f.storm)rift??=BuildRift(T,scene);
+  rift?.draw(f,reduced);
   const t=f.age,u=Math.min(1,t/1.65),e=u*u*(3-2*u);
   ship.position.set(f.x,f.y,-f.d+1.9*(1-e));
   ship.rotation.set(f.vy*.032,-f.vx*.035,reduced?f.vx*-.023:f.vx*-.087);
@@ -176,7 +178,7 @@ function BuildFlight(T,planet){
   cameraTarget.set(f.x*.48,f.y*.49+.38,-f.d-18);cam.lookAt(cameraTarget);
   if(alt&&!reduced){cam.rotation.z+=-f.vx*.008+Math.sin(t*39)*f.touch*.046}
   back.position.z=-f.d;sun.material.opacity=.27+.07*e;
-  jump.visible=surge>0;jump.position.set(f.x*.48,f.y*.49,-f.d-78+surge*69);
+  jump.visible=surge>0&&!f.storm;jump.position.set(f.x*.48,f.y*.49,-f.d-78+surge*69);
   jumpTube.scale.setScalar(1+surge*.41);jumpTube.material.opacity=.38*surge;
   farLight.material.opacity=.54*surge;beam.material.opacity=.7*surge;
   dock.visible=f.d<76;
