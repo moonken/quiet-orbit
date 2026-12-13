@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d1619">
+<title>寂轨 · Quiet Orbit</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Ccircle cx='24' cy='24' r='17' fill='%23d1ac7d'/%3E%3Cellipse cx='24' cy='24' rx='24' ry='6' transform='rotate(-30 24 24)' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./base.css">
+</head>
+<body>
+<canvas id="viewport" aria-label="寂轨 · 第七观测站三维空间"></canvas>
+<div id="vignette"></div><div id="flash"></div>
+<main id="cover">
+ <header><svg viewBox="0 0 50 50"><circle cx="25" cy="25" r="17"/><ellipse cx="25" cy="25" rx="26" ry="7" transform="rotate(-32 25 25)"/></svg>ORBITAL SURVEY &nbsp; / &nbsp; 07</header>
+ <article>
+  <div class="caption">第七观测站 &nbsp; / &nbsp; 单人任务</div>
+  <h1>寂轨</h1><div class="latin">QUIET ORBIT</div>
+  <p>通讯中断后的第 19 天，观测站传来最后一组信号。<br>重启冷却和供电系统，穿过廊桥撤离。</p>
+  <div class="row"><button class="primary" id="begin">进入观测站 <span>→</span></button><button id="brief">任务简报</button></div>
+ </article>
+ <footer><span>U–07　/　距地球 12.8 AU</span><button id="settings">声音与画面</button></footer>
+</main>
+<main id="hud" hidden>
+ <section id="task">
+  <span class="tag" id="location"></span>
+  <strong id="goal"></strong>
+  <small id="systems"></small>
+ </section>
+ <div id="topControls"><button id="showmap">地图</button><button id="pause" aria-label="暂停游戏">Ⅱ</button></div>
+ <div id="nav"><b id="bearing">↑</b><span id="meters"></span></div>
+ <div id="reticle"><i></i></div>
+ <div id="target"></div>
+ <div id="warning"></div>
+ <div id="message" role="status"></div>
+ <div id="instruction"></div>
+ <div id="clock"></div>
+ <section id="vitals"><span>稳定度　<b id="status">100</b></span><div class="track"><i id="health"></i></div></section>
+ <section id="tuner"><span id="freq"></span><div class="track"><i id="temp"></i></div></section>
+ <div id="keys">WASD 移动　 /　 鼠标转向　 /　 左键调谐　 /　 Q 切频　 /　 M 地图</div>
+ <div id="touch">
+  <div id="move"><i id="nub"></i></div>
+  <button id="switch">切频</button><button id="pulse">调谐</button>
+ </div>
+</main>
+<section id="modal" hidden>
+ <article id="panel" role="dialog" aria-modal="true" aria-labelledby="title">
+  <span id="chapter" class="caption"></span>
+  <h2 id="title"></h2>
+  <div id="help" hidden>
+   <p><b>01　匹配频段</b><br>把准星对准发光圆环。用对应颜色发射脉冲，打开舱门或重启设备。琥珀色和冰蓝色可以随时切换。</p>
+   <p><b>02　修复两翼，次序不限</b><br>先去 A 区：8 秒内接通两只阀，可减缓调谐器升温。先去 B 区：依次接通 01、02、03，可减半干扰伤害。巡检机发红光时迅速移开，也可匹配它的频段令其休眠 7 秒。</p>
+   <p><b>03　撤离</b><br>两套系统上线后，你有 32 秒赶到北端廊桥。站在终点，按住交互键完成撤离。</p>
+   <small id="controls"></small>
+  </div>
+  <div id="mapPanel" hidden><canvas id="chart" width="720" height="540"></canvas><p id="mapGoal"></p></div>
+  <div id="prefs" hidden>
+    <label>环境声与音效<input type="checkbox" id="sound"></label>
+    <label>减少动态效果<input type="checkbox" id="reduce"></label>
+    <label>降低渲染分辨率<input type="checkbox" id="low"></label>
+    <label>视角灵敏度<input type="range" min="45" max="160" id="sens"></label>
+  </div>
+  <div id="debrief" hidden></div>
+  <button class="primary" id="confirm"></button>
+  <div class="row"><button id="pauseSettings">声音与画面</button><button id="leave">返回主界面</button></div>
+ </article>
+</section>
+<div id="fault" hidden>三维环境未能启动，请使用支持 WebGL 2 并已启用硬件加速的浏览器。<button onclick="location.reload()">重新加载</button></div>
+<script src="./vendor/three.js"></script><script src="./station.js"></script>
+<script src="./interior.js"></script><script src="./render.js"></script>
+<script src="./mission.js"></script>
+</body></html>
