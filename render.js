@@ -106,7 +106,7 @@ function Visuals(canvas){
  const beam=box(scene,beamMat,0,0,0,.022,.022,1),flare=halo(0,0,0,0xffc584,2.8,2.8,.85);
  const shock=band(scene,beamMat,0,0,0,1);
  let flightScene;
- function flight(f){(flightScene??=BuildFlight(T,skyMap)).draw(renderer,f,ratio,reduced)}
+ function flight(f,record){(flightScene??=BuildFlight(T,skyMap)).draw(renderer,f,ratio,reduced,record)}
  let hitAt=-99,now=0,reduced=false,ratio;
  function pulse(e){
    hitAt=now;const {x,y,z}=e.point;

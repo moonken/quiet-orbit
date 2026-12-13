@@ -72,6 +72,16 @@ function BuildFlight(T,planet){
   const tail=mesh(new T.ConeGeometry(.24,2.9,16),plume,pod,0,0,2.01);tail.rotation.x=Math.PI/2;
   engines.push([tail,glow(pod,0x56cafb,0,0,1.05,3,3,.93)]);
  }
+ // The ghost is sampled at the same mission time, never a scripted opponent.
+ const ghost=ship.clone(true);scene.add(ghost);
+ const blueGlass=unlit(0x68e7ee,{transparent:true,opacity:.18,depthWrite:false});
+ ghost.traverse(n=>{if(n.isSprite||n.isMesh&&n.material.isShaderMaterial)n.visible=false;else if(n.isMesh)n.material=blueGlass});
+ const wire=new T.LineSegments(new T.EdgesGeometry(hull,18),new T.LineBasicMaterial({color:0x62faff,transparent:true,opacity:.6,depthWrite:false}));
+ wire.rotation.x=-Math.PI/2;wire.position.y=-.13;ghost.add(wire);
+ const breadcrumbs=new Float32Array(22*3),crumbAttr=new T.BufferAttribute(breadcrumbs,3);
+ crumbAttr.setUsage(T.DynamicDrawUsage);
+ const trail=new T.Points(new T.BufferGeometry().setAttribute('position',crumbAttr),new T.PointsMaterial({color:0x53d5e3,size:.16,transparent:true,opacity:.65,depthWrite:false,blending:T.AdditiveBlending}));
+ trail.frustumCulled=false;scene.add(trail);
  // Pylons, segmented beacons and etched aperture rings. The wire stays visible until the moment of crossing.
  const blue=0x7deaf6, gold=0xffc67a, green=0x9dffc9, red=0xff8b68;
  const gates=Escape.layout.map(([z,x,y],index)=>{
@@ -131,17 +141,31 @@ function BuildFlight(T,planet){
  const jumpTube=mesh(new T.TorusGeometry(8.2,.075,8,80),unlit(0x8bf4ff,{transparent:true,depthWrite:false,blending:T.AdditiveBlending}),jump,0,0,0);
  const farLight=glow(jump,0x68cde9,0,0,-50,77,61,.56);
  const beam=glow(jump,0x76e7fd,0,0,-48,54,1.08,.42);
+ let boostFx=0,priorAge=0;
  const cameraTarget=new T.Vector3();
- function draw(renderer,f,ratio,reduced){
+ function draw(renderer,f,ratio,reduced,record){
+  const dt=f.age>=priorAge?Math.min(.2,f.age-priorAge):1;
+  priorAge=f.age;boostFx+=((f.boost?1:0)-boostFx)*Math.min(1,dt*6.8);
   const surge=f.hits>=2?Math.max(0,Math.min(1,(f.d-328)/36)):0;
-  cam.aspect=ratio;cam.fov=(ratio<.8?76:59)+(reduced?0:surge*8.5);cam.updateProjectionMatrix();
+  cam.aspect=ratio;cam.fov=(ratio<.8?76:59)+(reduced?0:surge*8.5+boostFx*4.8);cam.updateProjectionMatrix();
   const t=f.age,u=Math.min(1,t/1.65),e=u*u*(3-2*u);
   ship.position.set(f.x,f.y,-f.d+1.9*(1-e));
   ship.rotation.set(f.vy*.032,-f.vx*.035,reduced?f.vx*-.023:f.vx*-.087);
   engines.forEach(([tail,core],i)=>{
    const tremor=reduced?1:1+.14*Math.sin(43*t+1.6*i);
-   tail.scale.y=(.5+.5*e)*tremor;core.material.opacity=.68+.21*tremor;core.scale.setScalar((.65+.36*e)*2.8);
+   tail.scale.y=(.5+.5*e+boostFx*.92)*tremor;core.material.opacity=.68+.21*tremor;core.scale.setScalar((.65+.36*e)*2.8);
   });
+  ghost.visible=false;trail.visible=!!record&&f.age>=1.65&&f.age<record.time+.22;
+  if(trail.visible){
+   const [x,y,z]=Telemetry.sample(record,f.age), gap=z-f.d;
+   ghost.visible=gap>-6&&gap<74&&Math.hypot(x-f.x,y-f.y,gap)>2.6;
+   ghost.position.set(x,y,-z);
+   const [oldX]=Telemetry.sample(record,f.age-.16);ghost.rotation.z=(oldX-x)*.44;
+   for(let i=0;i<22;i++){
+    const [a,b,p]=Telemetry.sample(record,Math.max(1.65,f.age-.86+i*.04));breadcrumbs.set([a,b,-p],i*3);
+   }
+   crumbAttr.needsUpdate=true;
+  }
   const wide=ratio<.8;
   const cx=f.x*.59,cy=f.y*.56;
   cam.position.set(cx+(reduced?0:-4.4*(1-e)),cy+(wide?2.75:2.1)+(reduced?0:1.35*(1-e)), -f.d+(wide?10:7.3)-(reduced?0:5.8*(1-e)));
@@ -171,10 +195,10 @@ function BuildFlight(T,planet){
   });
   streak.visible=!reduced&&u===1;
   if(streak.visible){
-   streak.material.opacity=.19+surge*.29;
+   streak.material.opacity=.19+surge*.29+.22*boostFx;
    for(let i=0;i<specks.length;i++){
     const [x,y,z,k]=specks[i],d=(z+f.d*(.9+k*.27))%132,off=i*6,pz=-f.d-126+d;
-    particles.set([x,y,pz,x,y,pz+1.2+k*3.15+surge*6],off)
+    particles.set([x,y,pz,x,y,pz+1.2+k*3.15+surge*6+boostFx*4.2],off)
    }
    pos.needsUpdate=true;
   }

@@ -140,3 +140,27 @@ input[type=checkbox]{width:20px;height:20px}
 @media(pointer:coarse) and (max-aspect-ratio:86/100){
  #flightHelp{left:calc(var(--edge) + 119px);right:var(--edge);transform:none;width:auto;padding:6px 4px;font-size:12px;line-height:1.55}
 }
+#ghostGap{color:#9be9ed;font:12px monospace;margin:0 0 8px;letter-spacing:.06em}
+#thrust{bottom:var(--bt);right:var(--edge);min-width:146px;padding:9px 12px;color:#ffd49e;background:#101820bd;border:1px solid #ffc47670;font:12px monospace}
+#thrust .track{margin-top:5px;height:3px;background:#654f3f}
+#charge{background:linear-gradient(90deg,#ef8656,#ffd89b)}
+#flightLog{margin:16px 0 0;border:1px solid #54859070;padding:12px;background:#08161d}
+.log-top{display:flex;justify-content:space-between;gap:8px;margin-bottom:8px;font-size:13px;color:#a5eeef}
+#flightChart{width:100%;height:auto;display:block;background:#081017}
+#flightLog label{font-size:11px;display:flex;justify-content:space-between;padding:5px 0;border:0;color:#a3c9d6}
+#flightLog input{width:100%;height:24px;touch-action:none}
+#splits{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;margin-top:6px}
+#splits button{font:11px/1.25 monospace;padding:3px 2px;margin:0;height:34px;letter-spacing:0}
+#splits button[data-kind=perfect]{color:#a3e8b8}#splits button[data-kind=miss]{color:#ffc1a9}
+#splits button[aria-pressed=true]{border-color:#85eafa;background:#163440}
+@media(pointer:coarse){
+ #hud.flight #touch #boost{display:grid;place-items:center;align-self:flex-end;color:#ffe3ba;border:1px solid #ffbf778e;background:#241b15ca}
+ #hud.flight #thrust{bottom:calc(var(--bt) + 85px);min-width:104px}
+ #hud.flight #flightHelp{display:none}
+}
+@media(pointer:coarse) and (max-height:465px) and (orientation:landscape){
+ #hud.flight #thrust{bottom:calc(var(--bt) + 69px)}
+}
+@media (max-width:460px){#thrust{min-width:86px;padding:6px 8px}}
+#recordStatus{display:block;margin:7px 0 0 11px;color:#8cb7c4;font:11px monospace;letter-spacing:.05em}
+@media(pointer:fine) and (max-width:560px){#thrust{bottom:calc(var(--bt) + 65px);min-width:80px}#flightHelp{font-size:11px;white-space:normal}}

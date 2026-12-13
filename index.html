@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0d1619">
 <title>寂轨 · Quiet Orbit</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Ccircle cx='24' cy='24' r='17' fill='%23d1ac7d'/%3E%3Cellipse cx='24' cy='24' rx='24' ry='6' transform='rotate(-30 24 24)' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="./base.css?v=2">
+<link rel="stylesheet" href="./base.css?v=21">
 </head>
 <body>
 <canvas id="viewport" aria-label="寂轨 · 第七观测站三维空间"></canvas>
@@ -14,11 +14,11 @@
 <main id="cover">
  <header><svg viewBox="0 0 50 50"><circle cx="25" cy="25" r="17"/><ellipse cx="25" cy="25" rx="26" ry="7" transform="rotate(-32 25 25)"/></svg>ORBITAL SURVEY &nbsp; / &nbsp; 07</header>
  <article>
-  <div class="caption">第七观测站 &nbsp; / &nbsp; 2.0 · 返航窗口</div>
+  <div class="caption">第七观测站 &nbsp; / &nbsp; 2.1 · 领航者</div>
   <h1>寂轨</h1><div class="latin">QUIET ORBIT</div>
   <p>通讯中断后的第 19 天，观测站传来最后一组信号。<br>重启冷却与供电系统，驾驶救生舱穿越引导环。</p>
   <div class="row"><button class="primary" id="begin">进入观测站 <span>→</span></button><button id="brief">任务简报</button></div>
-  <button id="training"><span>FLIGHT LAB / 07</span> 直接试玩返航 →</button>
+  <button id="training"><span>FLIGHT LAB / 07</span> 直接试玩返航 →</button><small id="recordStatus"></small>
  </article>
  <footer><span>U–07　/　距地球 12.8 AU</span><button id="settings">声音与画面</button></footer>
 </main>
@@ -30,11 +30,13 @@
  </section>
  <section id="flightInfo" hidden>
    <div class="caption">RETURN VECTOR / 07</div><strong id="flightGoal">正在脱离观测站</strong>
+   <div id="ghostGap" hidden></div>
    <div id="gateStrip" aria-label="引导环记录"><span>01</span><span>02</span><span>03</span><span>04</span></div>
  </section>
  <div id="align" hidden><div id="alignScale"><i id="alignGate"></i><i id="alignShip"></i></div><span id="alignText"></span></div>
  <div id="flightToast" role="status" hidden></div>
  <div id="flightHelp" hidden></div>
+ <div id="thrust" hidden><span id="thrustText"></span><div class="track"><i id="charge"></i></div></div>
  <div id="topControls"><button id="showmap">地图</button><button id="pause" aria-label="暂停游戏">Ⅱ</button></div>
  <div id="nav"><b id="bearing">↑</b><span id="meters"></span></div>
  <div id="reticle"><i></i></div>
@@ -48,7 +50,7 @@
  <div id="keys">WASD 移动　 /　 鼠标转向　 /　 左键调谐　 /　 Q 切频　 /　 M 地图</div>
  <div id="touch">
   <div id="move"><i id="nub"></i></div>
-  <button id="switch">切频</button><button id="pulse">调谐</button>
+  <button id="boost" hidden aria-label="按住加速">加速</button><button id="switch">切频</button><button id="pulse">调谐</button>
  </div>
 </main>
 <section id="modal" hidden>
@@ -58,7 +60,7 @@
   <div id="help" hidden>
    <p><b>01　匹配频段</b><br>把准星对准发光圆环。用对应颜色发射脉冲，打开舱门或重启设备。琥珀色和冰蓝色可以随时切换。</p>
    <p><b>02　修复两翼，次序不限</b><br>先去 A 区：8 秒内接通两只阀，可减缓调谐器升温。先去 B 区：依次接通 01、02、03，可减半干扰伤害。巡检机发红光时迅速移开，也可匹配它的频段令其休眠 7 秒。</p>
-   <p><b>03　驾驶救生舱返航</b><br>系统全部上线后，32 秒内赶到北端廊桥并按住交互键发射救生舱。发射后用 WASD、方向键或触屏摇杆驾驶，穿过至少两道引导环。贴近环心可提高评级。</p>
+   <p><b>03　驾驶救生舱返航</b><br>系统全部上线后，32 秒内赶到北端廊桥并按住交互键发射救生舱。发射后用 WASD、方向键或触屏摇杆驾驶，穿过至少两道引导环。贴近环心可提高评级并补充能量。按住空格或触屏「加速」冲刺，松开后充能。成功返航后，下局会出现你自己的最佳航迹。</p>
    <small id="controls"></small>
   </div>
   <div id="mapPanel" hidden><canvas id="chart" width="720" height="540"></canvas><p id="mapGoal"></p></div>
@@ -69,12 +71,19 @@
     <label>视角灵敏度<input type="range" min="45" max="160" id="sens"></label>
   </div>
   <div id="debrief" hidden></div>
+  <section id="flightLog" hidden>
+   <div class="log-top"><b>航迹复盘</b><span id="logSummary"></span></div>
+   <canvas id="flightChart" width="720" height="230" aria-label="航迹偏移图：水平与垂直偏移、四道引导环"></canvas>
+   <label for="scrub"><span>拖动查看飞行时刻</span><output id="scrubRead"></output></label>
+   <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="选取飞行时刻">
+   <div id="splits"></div>
+  </section>
   <button class="primary" id="confirm"></button>
   <button id="restartFlight" hidden>再飞一次 · 不计全程纪录</button><div class="row"><button id="pauseSettings">声音与画面</button><button id="leave">返回主界面</button></div>
  </article>
 </section>
 <div id="fault" hidden>三维环境未能启动，请使用支持 WebGL 2 并已启用硬件加速的浏览器。<button onclick="location.reload()">重新加载</button></div>
 <script src="./vendor/three.js"></script><script src="./station.js?v=2"></script>
-<script src="./interior.js?v=2"></script><script src="./escape.js?v=2"></script><script src="./flight.js?v=2"></script><script src="./render.js?v=2"></script>
-<script src="./mission.js?v=2"></script>
+<script src="./interior.js?v=2"></script><script src="./escape.js?v=21"></script><script src="./telemetry.js?v=21"></script><script src="./flight.js?v=21"></script><script src="./render.js?v=21"></script>
+<script src="./mission.js?v=21"></script>
 </body></html>

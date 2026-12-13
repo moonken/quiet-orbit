@@ -9,7 +9,9 @@
  let world;
  try{world=new Visuals($('viewport'))}catch(err){show('fault',true);console.error(err);return}
  let s=Station.create(),mode='menu',panel='',last=0,toast=0,injury=0,stepAt=0,drag=null,locked=false;
- let flight=null, retry=false, flyToast=0, scoreAt=0;
+ let flight=null,retry=false,flyToast=0,scoreAt=0,bestFlight=null,opponent=null,report=null,pressedBoost=false;
+ try{bestFlight=Telemetry.read(localStorage)}catch{}
+ const stopwatch=t=>t.toFixed(2)+' 秒';
  const gates=Array.from($('gateStrip').children);
  const hud=$('hud'),keys=new Set(),stick={side:0,forward:0};
  let context,bus,ambient,unlockAt=0;
@@ -77,7 +79,7 @@
  const phoneHelp='左侧摇杆移动，右侧空白区滑动转向；点「切频」改变颜色，点「调谐」发射。到达终点后按住「撤离」。';
  write('controls',coarse?phoneHelp:desktopHelp);
  function clear(){
-   keys.clear();drag=null;stick.forward=stick.side=0;
+   keys.clear();pressedBoost=false;drag=null;stick.forward=stick.side=0;
    $('nub').style.transform='';last=0
  }
  function release(){
@@ -92,7 +94,7 @@
    clear();panel='';mode=next;show('modal',false);show('cover',next==='menu');show('hud',next==='game');
    $('flash').style.opacity=0;baseLayer(false)
  }
- function menu(){release();flight=null;s=Station.create();view('menu');if(ambient)ambient.gain.value=0}
+ function menu(){release();flight=null;s=Station.create();view('menu');if(ambient)ambient.gain.value=0;trainingLabel()}
  function start(){
    flight=null;retry=false;s=Station.create();view('game');audio();lock();injury=toast=stepAt=0;
    if(ambient)ambient.gain.value=.023;
@@ -102,21 +104,33 @@
  function baseLayer(flying){
    hud.classList.toggle('flight',flying);
    for(const k of ['task','reticle','target','warning','message','instruction','clock','vitals','tuner','keys','nav','showmap'])show(k,!flying);
-   for(const k of ['flightInfo','align','flightToast','flightHelp'])show(k,flying);
+   for(const k of ['flightInfo','align','flightToast','flightHelp','thrust','boost'])show(k,flying);
+   show('ghostGap',false);
  }
+ function trainingLabel(){
+   write('recordStatus',bestFlight?'个人最佳 '+stopwatch(bestFlight.time)+' · '+bestFlight.hits+'/4 穿环':'首次返航后解锁个人幽灵');
+ }
+ trainingLabel();
  function launch(again=false){
-   retry=again;flight=Escape.create();flyToast=0;scoreAt=0;
+   retry=again;flight=Escape.create();opponent=bestFlight;report=null;flyToast=0;scoreAt=0;
    release();view('game');baseLayer(true);audio();
    if(ambient)ambient.gain.value=.038;
    chime(52,124,1.5,.26,'triangle');
    motif([[73.42,0,1.8,.19],[110,.23,2.2,.13],[146.83,.45,2.5,.11],[220,.9,1.8,.09]]);
-   write('flightHelp',coarse?'左侧摇杆控制上下左右 · 穿过至少 2 道环':'WASD / 方向键控制上下左右 · 穿过至少 2 道环');
+   write('flightHelp',coarse?'摇杆驾驶 · 长按加速':'WASD / 方向键驾驶 · 长按空格加速 · 松开充能');
    refreshFlight()
  }
  function refreshFlight(){
    const f=flight,g=Escape.gate(f),d=g?g.z-f.d:0;
    write('flightGoal',f.age<1.65?'正在脱离观测站':g?'引导环 '+pad(f.next+1)+'　/　已通过 '+f.hits+' 道':'锁定返航航线')
    show('align',!!g&&f.age>=1.65);
+   write('thrustText',(f.boost?'冲刺':f.energy<.01?'松开充能':'推进')+' '+Math.round(f.energy*100)+'%');
+   $('charge').style.width=(f.energy*100)+'%';
+   show('ghostGap',!!opponent&&f.age>=1.65);
+   if(opponent&&f.age>=1.65){
+    const delta=f.d-Telemetry.sample(opponent,f.age)[2];
+    write('ghostGap',opponent.time<f.age&&f.d<364?'个人幽灵 · 已抵达':Math.abs(delta)<.5?'个人幽灵 · 并行':'个人幽灵 · '+(delta>0?'领先 ':'落后 ')+Math.abs(delta).toFixed(1)+' m')
+   }
    if(g){
     write('alignText',(Math.max(0,Math.ceil(d)))+' m'+(Math.hypot(f.x-g.x,f.y-g.y)<.98?' · 已对准':''));
     for(const [id,x,y] of [['alignGate',g.x,g.y],['alignShip',f.x,f.y]]){
@@ -149,11 +163,54 @@
     scoreAt+=2.8
    }
  }
+ function plot(log,v){
+   const c=$('flightChart').getContext('2d'),W=720,H=230,left=58,bottom=206;
+   const t=log.time*v/1000,[x,y,z]=Telemetry.sample(log,t);
+   const X=d=>left+d/364*(W-left-20), Y=(p,i)=>i?156-p*9.2:65-p*5.4;
+   c.clearRect(0,0,W,H);c.fillStyle='#081017';c.fillRect(0,0,W,H);
+   c.font='18px monospace';c.fillStyle='#94b2b9';
+   c.fillText('横移',7,72);c.fillText('升降',7,163);
+   function line(x0,y0,x1,y1,color,width=1){
+    c.strokeStyle=color;c.lineWidth=width;c.beginPath();c.moveTo(x0,y0);c.lineTo(x1,y1);c.stroke()
+   }
+   for(const h of [28,65,103,119,156,195])line(left,h,W-20,h,h===65||h===156?'#3e5f69':'#1c313a');
+   Escape.layout.forEach(([d],i)=>{
+    const g=log.laps[i];if(!g)return;
+    const u=X(d);line(u,19,u,bottom,'#34515d');
+    c.fillStyle=g[1]==='miss'?'#efad99':'#a4ebc4';c.fillText('0'+(i+1),u-12,17)
+   });
+   ['#f4b47b','#8fdef0'].forEach((color,i)=>{
+    c.strokeStyle=color;c.lineWidth=3;c.beginPath();
+    log.trace.forEach((p,j)=>c[j?'lineTo':'moveTo'](X(p[3]),Y(p[1+i],i)));
+    c.stroke();
+    c.beginPath();c.arc(X(z),Y(i?y:x,i),5,0,Math.PI*2);c.fillStyle=color;c.fill();
+   });
+   line(X(z),23,X(z),bottom,'#d3fbf8');
+   write('scrubRead',t.toFixed(2)+' s · '+Math.round(z)+' m');
+   const current=log.laps.findIndex(g=>Math.abs(g[0]-t)<.11);
+   Array.from($('splits').children).forEach((b,i)=>b.setAttribute('aria-pressed',String(current===i)));
+ }
+ function showReport(log,old,newBest){
+   report=log;show('flightLog',true);
+   write('logSummary',newBest?'个人最佳':old?'对比个人最佳':'本次飞行');
+   $('scrub').value=0;
+   $('splits').replaceChildren(...log.laps.map(([t,k,d],i)=>{
+    const b=document.createElement('button');b.type='button';b.dataset.kind=k;
+    const delta=old?t-old.laps[i][0]:0;
+    const split=old?(delta>0?'+':'')+delta.toFixed(2)+'s':t.toFixed(2)+'s';
+    b.textContent=pad(i+1)+' '+(k==='perfect'?'◆':k==='miss'?'×':'✓')+' '+split;
+    b.title='第 '+(i+1)+' 环：偏离环心 '+d.toFixed(2)+' 米'+(old?'，过环时间较最佳 '+split:'');
+    b.onclick=()=>{$('scrub').value=Math.round(t/log.time*1000);plot(log,Number($('scrub').value))};return b
+   }));
+   plot(log,0)
+ }
+ $('scrub').oninput=()=>{if(report)plot(report,Number($('scrub').value))};
  function modal(kind){
    clear();panel=kind;release();show('modal',true);
    if(ambient)ambient.gain.value=.004;
    const inGame=mode==='game',won=flight?.end==='safe',end=kind==='end';
    for(const k of ['mapPanel','help','prefs','debrief'])show(k,k===kind||k==='debrief'&&end);
+   show('flightLog',false);
    show('pauseSettings',kind==='pause');show('restartFlight',end&&!!flight);show('leave',inGame||kind==='help');
    write('chapter',({mapPanel:'U–07   /   LAYOUT',help:'MISSION   /   07',prefs:'SYSTEM',pause:'STANDBY',end:won?'SIGNAL RECEIVED':'LINK LOST'})[kind]);
    write('title',({mapPanel:'观测站平面图',help:'任务简报',prefs:'声音与画面',pause:'任务暂停',end:won?'撤离成功':flight?.end==='drift'?'返航信号不足':s.end==='timeout'?'错过撤离窗口':'信号中断'})[kind]);
@@ -180,11 +237,16 @@
        won?'地球收到了完整的观测数据。第七观测站失联 19 天后，救生舱进入返航轨道。':
        flight?'至少需要穿过两道引导环。用下方定位框把琥珀点（救生舱）移向蓝圈（环心），可以直接重飞。':
        s.end==='timeout'?'系统上线后，立即返回观测厅，沿北侧绿灯廊桥前进，在终点按住撤离键。':'巡检机充能时，侧移避开干扰。匹配圆环颜色发射脉冲，可让它短暂休眠。',
-       flight?'通过 '+flight.hits+'/4　精准 '+flight.perfect+'/4　返航 '+time(flight.age):'任务用时 '+time(s.t),
+       flight?'通过 '+flight.hits+'/4　精准 '+flight.perfect+'/4　返航 '+stopwatch(flight.age):'任务用时 '+time(s.t),
        !retry&&flight?'本次全程 '+time(total)+'　出站稳定度 '+s.integrity+'%':'',
        retry?'飞行演练 · 不计入全程纪录':'',
        options.bestReturn?'本机最快 '+time(options.bestReturn)+'　最高 '+options.bestRank+' 级':''
      ])if(line){const p=document.createElement('p');p.textContent=line;box.append(p)}
+     if(flight){
+      const log=Telemetry.capture(flight),newBest=won&&Telemetry.beats(log,bestFlight);
+      if(newBest){bestFlight=log;try{Telemetry.persist(localStorage,log)}catch{}}
+      showReport(log,opponent,newBest)
+     }
    }
    $('panel').scrollTop=0
  }
@@ -252,6 +314,11 @@
    if(active()&&drag?.id===e.pointerId){if(drag.len<7&&!coarse)Station.pulse(s);drag=null}
  };
  hud.onpointercancel=e=>{if(drag?.id===e.pointerId)drag=null};
+ $('boost').onpointerdown=e=>{
+   if(!flight||!active())return;
+   e.currentTarget.setPointerCapture(e.pointerId);pressedBoost=true
+ };
+ $('boost').onpointerup=$('boost').onpointercancel=$('boost').onlostpointercapture=()=>{pressedBoost=false};
  $('switch').onpointerdown=()=>{if(active())Station.toggle(s)};
  $('pulse').onpointerdown=e=>{
    if(!active())return;e.currentTarget.setPointerCapture(e.pointerId);
@@ -321,8 +388,8 @@
        const x=stick.side+Math.max(down('KeyD'),down('ArrowRight'))-Math.max(down('KeyA'),down('ArrowLeft'));
        const y=stick.forward+Math.max(down('KeyW'),down('ArrowUp'))-Math.max(down('KeyS'),down('ArrowDown'));
        let remain=dt;
-       while(remain>0){const sub=Math.min(remain,1/60);Escape.tick(flight,sub,x,y);remain-=sub}
-       flightEvents(dt);refreshFlight();world.flight(flight);
+       while(remain>0){const sub=Math.min(remain,1/60);Escape.tick(flight,sub,x,y,pressedBoost||keys.has('Space'));remain-=sub}
+       flightEvents(dt);refreshFlight();world.flight(flight,opponent);
        if(flight.end)modal('end')
      }else{
      if(active()){
