@@ -3,12 +3,14 @@
  const write=(id,str)=>{if($(id).textContent!==String(str))$(id).textContent=str};
  const pad=x=>String(x).padStart(2,'0'),time=t=>pad(Math.floor(t/60))+':'+pad(Math.floor(t%60));
  const coarse=matchMedia('(pointer:coarse)').matches;
- const options={low:false,reduce:matchMedia('(prefers-reduced-motion: reduce)').matches,sens:100,sound:true,best:0};
+ const options={low:false,reduce:matchMedia('(prefers-reduced-motion: reduce)').matches,sens:100,sound:true,best:0,bestReturn:0,bestRank:""};
  try{Object.assign(options,JSON.parse(localStorage.getItem('quiet-orbit.settings-v1')||'{}'))}catch{}
  function save(){try{localStorage.setItem('quiet-orbit.settings-v1',JSON.stringify(options))}catch{}}
  let world;
  try{world=new Visuals($('viewport'))}catch(err){show('fault',true);console.error(err);return}
  let s=Station.create(),mode='menu',panel='',last=0,toast=0,injury=0,stepAt=0,drag=null,locked=false;
+ let flight=null, retry=false, flyToast=0, scoreAt=0;
+ const gates=Array.from($('gateStrip').children);
  const hud=$('hud'),keys=new Set(),stick={side:0,forward:0};
  let context,bus,ambient,unlockAt=0;
  function audio(){
@@ -31,6 +33,16 @@
    osc.type=wave;osc.frequency.setValueAtTime(start,now);osc.frequency.exponentialRampToValueAtTime(end,now+t);
    g.gain.value=.0001;g.gain.linearRampToValueAtTime(volume,now+.009);g.gain.exponentialRampToValueAtTime(.0001,now+t);
    osc.connect(g);g.connect(bus);osc.start();osc.stop(now+t+.02)
+ }
+ function motif(notes){
+   if(!context||!options.sound)return;
+   const t=context.currentTime;
+   notes.forEach(([hz,at,len,volume])=>{
+    const o=context.createOscillator(),a=context.createGain(),start=t+at;
+    o.type='sine';o.frequency.value=hz;
+    a.gain.setValueAtTime(.0001,start);a.gain.exponentialRampToValueAtTime(volume,start+.09);
+    a.gain.exponentialRampToValueAtTime(.0001,start+len);o.connect(a);a.connect(bus);o.start(start);o.stop(start+len+.02)
+   })
  }
  function inform(text,duration=2){
    write('message',text);toast=duration
@@ -78,40 +90,107 @@
  }
  function view(next){
    clear();panel='';mode=next;show('modal',false);show('cover',next==='menu');show('hud',next==='game');
-   $('flash').style.opacity=0
+   $('flash').style.opacity=0;baseLayer(false)
  }
- function menu(){release();s=Station.create();view('menu');if(ambient)ambient.gain.value=0}
+ function menu(){release();flight=null;s=Station.create();view('menu');if(ambient)ambient.gain.value=0}
  function start(){
-   s=Station.create();view('game');audio();lock();injury=toast=stepAt=0;
+   flight=null;retry=false;s=Station.create();view('game');audio();lock();injury=toast=stepAt=0;
    if(ambient)ambient.gain.value=.023;
    inform(coarse?'左侧摇杆移动 · 在右侧空白处滑动转向':'向前进入观测厅 · 左右两侧各有一扇舱门',4.3);
    refresh()
  }
+ function baseLayer(flying){
+   hud.classList.toggle('flight',flying);
+   for(const k of ['task','reticle','target','warning','message','instruction','clock','vitals','tuner','keys','nav','showmap'])show(k,!flying);
+   for(const k of ['flightInfo','align','flightToast','flightHelp'])show(k,flying);
+ }
+ function launch(again=false){
+   retry=again;flight=Escape.create();flyToast=0;scoreAt=0;
+   release();view('game');baseLayer(true);audio();
+   if(ambient)ambient.gain.value=.038;
+   chime(52,124,1.5,.26,'triangle');
+   motif([[73.42,0,1.8,.19],[110,.23,2.2,.13],[146.83,.45,2.5,.11],[220,.9,1.8,.09]]);
+   write('flightHelp',coarse?'左侧摇杆控制上下左右 · 穿过至少 2 道环':'WASD / 方向键控制上下左右 · 穿过至少 2 道环');
+   refreshFlight()
+ }
+ function refreshFlight(){
+   const f=flight,g=Escape.gate(f),d=g?g.z-f.d:0;
+   write('flightGoal',f.age<1.65?'正在脱离观测站':g?'引导环 '+pad(f.next+1)+'　/　已通过 '+f.hits+' 道':'锁定返航航线')
+   show('align',!!g&&f.age>=1.65);
+   if(g){
+    write('alignText',(Math.max(0,Math.ceil(d)))+' m'+(Math.hypot(f.x-g.x,f.y-g.y)<.98?' · 已对准':''));
+    for(const [id,x,y] of [['alignGate',g.x,g.y],['alignShip',f.x,f.y]]){
+     const el=$(id);
+     el.style.left=(50+100*x/18)+'%';el.style.top=(50-100*y/11)+'%';
+    }
+   }
+   gates.forEach((el,i)=>{
+    const st=f.gates[i].res||(i===f.next?'next':'');
+    el.dataset.result=st;
+    el.textContent=(st==='perfect'?'◆ ':st==='hit'?'✓ ':st==='miss'?'× ':'')+pad(i+1);
+    el.setAttribute('aria-label','引导环 '+(i+1)+' '+({'perfect':'精准通过','hit':'通过','miss':'错过','next':'下一道'}[st]||''));
+   });
+   if(f.age<1.65){write('flightToast','舱门解锁 / 脱离');$('flightToast').dataset.style='';show('flightToast',true)}
+   else show('flightToast',flyToast>0)
+ }
+ function flightEvents(dt){
+   flyToast-=dt;
+   for(const e of flight.events){
+    const ok=e.type!=='miss';
+    write('flightToast',e.type==='perfect'?'精准穿环':ok?'信标已锁定':'错过引导环');
+    $('flightToast').dataset.style=ok?'':'miss';flyToast=1.62;
+    if(ok)motif([[293.66+e.index*36,0,.54,.18],[440+e.index*54,.08,.8,.12],[587.33+e.index*72,.18,.87,.12]]);
+    else chime(167,68,.38,.17,'triangle')
+   }
+   flight.events.length=0;
+   if(flight.age>scoreAt){
+    const bass=[73.42,73.42,87.31,65.41][Math.floor(scoreAt/2.8)%4];
+    motif([[bass,0,1.6,.08],[bass*3,.17,.91,.045],[bass*4,.62,1.42,.037]]);
+    scoreAt+=2.8
+   }
+ }
  function modal(kind){
    clear();panel=kind;release();show('modal',true);
    if(ambient)ambient.gain.value=.004;
-   const inGame=mode==='game',won=s.end==='safe',end=kind==='end';
+   const inGame=mode==='game',won=flight?.end==='safe',end=kind==='end';
    for(const k of ['mapPanel','help','prefs','debrief'])show(k,k===kind||k==='debrief'&&end);
-   show('pauseSettings',kind==='pause');show('leave',inGame||kind==='help');
+   show('pauseSettings',kind==='pause');show('restartFlight',end&&!!flight);show('leave',inGame||kind==='help');
    write('chapter',({mapPanel:'U–07   /   LAYOUT',help:'MISSION   /   07',prefs:'SYSTEM',pause:'STANDBY',end:won?'SIGNAL RECEIVED':'LINK LOST'})[kind]);
-   write('title',({mapPanel:'观测站平面图',help:'任务简报',prefs:'声音与画面',pause:'任务暂停',end:won?'撤离成功':s.end==='timeout'?'错过撤离窗口':'信号中断'})[kind]);
-   write('confirm',end?'重新执行任务':inGame?'返回任务':kind==='help'?'进入观测站':'完成');
+   write('title',({mapPanel:'观测站平面图',help:'任务简报',prefs:'声音与画面',pause:'任务暂停',end:won?'撤离成功':flight?.end==='drift'?'返航信号不足':s.end==='timeout'?'错过撤离窗口':'信号中断'})[kind]);
+   write('confirm',end?'从观测站重来':inGame?'返回任务':kind==='help'?'进入观测站':'完成');
    if(kind==='mapPanel')map();
    if(end){
-     if(won){options.best=Math.min(options.best||Infinity,s.t);save();chime(294,884,1.8,.11);chime(440,660,2,.1)}
-     else chime(320,54,1.24,.11);
-     $('debrief').replaceChildren();
+     const grade=won?Escape.grade(flight,s.integrity,retry):'';
+     const total=s.t+(flight?.age||0);
+     if(won){
+       if(!retry){
+        options.bestReturn=Math.min(options.bestReturn||Infinity,total);
+        if(!options.bestRank||grade<options.bestRank)options.bestRank=grade;
+        save()
+       }
+       motif([[146.83,0,2.2,.19],[220,.21,2.2,.13],[293.66,.48,2.6,.14],[440,.88,2.3,.1],[587.33,1.2,2.5,.12]])
+     }else chime(320,54,1.24,.11);
+     const box=$('debrief');box.replaceChildren();
+     if(grade){
+       const rank=document.createElement('div'),letter=document.createElement('b');
+       rank.className='rank';letter.textContent=grade;
+       rank.append(letter, grade==='S'?'同步轨道 · 全程无重试':grade==='A'?'完整航线 · 4 道已通过':'返航航线 · 救生舱已回收');box.append(rank)
+     }
      for(const line of [
-       won?'气闸闭合，救生舱脱离观测站。19 天来，地球第一次收到了完整的观测数据。':s.end==='timeout'?'系统全部上线后，立即返回观测厅，沿北侧绿灯廊桥前进。在终点按住撤离键。':'巡检机充能时，侧移避开干扰。匹配巡检机圆环的颜色发射，可让它短暂休眠。',
-       '任务用时 '+time(s.t)+'　脉冲 '+s.shots+' 次　休眠 '+s.syncs+' 次',
-       options.best?'最快撤离 '+time(options.best):''
-     ])if(line){const p=document.createElement('p');p.textContent=line;$('debrief').append(p)}
+       won?'地球收到了完整的观测数据。第七观测站失联 19 天后，救生舱进入返航轨道。':
+       flight?'至少需要穿过两道引导环。用下方定位框把琥珀点（救生舱）移向蓝圈（环心），可以直接重飞。':
+       s.end==='timeout'?'系统上线后，立即返回观测厅，沿北侧绿灯廊桥前进，在终点按住撤离键。':'巡检机充能时，侧移避开干扰。匹配圆环颜色发射脉冲，可让它短暂休眠。',
+       flight?'通过 '+flight.hits+'/4　精准 '+flight.perfect+'/4　返航 '+time(flight.age):'任务用时 '+time(s.t),
+       !retry&&flight?'本次全程 '+time(total)+'　出站稳定度 '+s.integrity+'%':'',
+       retry?'飞行演练 · 不计入全程纪录':'',
+       options.bestReturn?'本机最快 '+time(options.bestReturn)+'　最高 '+options.bestRank+' 级':''
+     ])if(line){const p=document.createElement('p');p.textContent=line;box.append(p)}
    }
    $('panel').scrollTop=0
  }
  function resume(){
    clear();panel='';show('modal',false);
-   if(mode==='game'){audio();lock();if(ambient)ambient.gain.value=.023}
+   if(mode==='game'){audio();if(!flight)lock();if(ambient)ambient.gain.value=flight?.038:.023}
  }
  function map(){
    const c=$('chart').getContext('2d');
@@ -134,10 +213,12 @@
    c.fillStyle='#fff';c.strokeStyle='#000';c.beginPath();c.moveTo(0,-18);c.lineTo(-11,12);c.lineTo(0,7);c.lineTo(11,12);c.closePath();c.stroke();c.fill();c.restore();
    write('mapGoal','白色箭头是你。'+Station.objective(s)+'。')
  }
+ $('training').onclick=()=>{s=Station.create();launch(true)};
  $('begin').onclick=start;$('brief').onclick=()=>modal('help');$('settings').onclick=$('pauseSettings').onclick=()=>modal('prefs');
  $('pause').onclick=()=>modal('pause');$('showmap').onclick=()=>modal('mapPanel');$('leave').onclick=menu;
+ $('restartFlight').onclick=()=>launch(true);
  $('confirm').onclick=()=>panel==='help'||panel==='end'?start():resume();
- function active(){return mode==='game'&&!panel&&!s.end}
+ function active(){return mode==='game'&&!panel&&!(flight?flight.end:s.end)}
  document.addEventListener('pointerlockchange',()=>{
    const was=locked;locked=document.pointerLockElement===hud;
    // Some browsers re-center the pointer on capture. Ignore that first warping event.
@@ -153,7 +234,7 @@
  document.addEventListener('mousemove',e=>{if(locked&&active()&&performance.now()>unlockAt&&Math.abs(e.movementX)<innerWidth*.45&&Math.abs(e.movementY)<innerHeight*.45)look(e.movementX,e.movementY)});
  hud.oncontextmenu=e=>e.preventDefault();
  hud.onpointerdown=e=>{
-   if(!active()||e.target!==hud)return;
+   if(flight||!active()||e.target!==hud)return;
    if(e.button===2){Station.toggle(s);return}
    if(e.button!==0)return;
    if(locked){Station.pulse(s);return}
@@ -196,6 +277,7 @@
    if(!active())return;
    if(['Space','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.code))e.preventDefault();
    if(e.code==='Escape'||e.code==='KeyP')return modal('pause');
+   if(flight){keys.add(e.code);return}
    if(e.code==='KeyM')return modal('mapPanel');
    if(e.code==='KeyQ')Station.toggle(s);
    if(e.code==='Space')Station.pulse(s);
@@ -235,6 +317,14 @@
  function frame(now){
    const dt=last?Math.min(.2,(now-last)*.001):0;last=now;
    if(!document.hidden&&!panel){
+     if(flight){
+       const x=stick.side+Math.max(down('KeyD'),down('ArrowRight'))-Math.max(down('KeyA'),down('ArrowLeft'));
+       const y=stick.forward+Math.max(down('KeyW'),down('ArrowUp'))-Math.max(down('KeyS'),down('ArrowDown'));
+       let remain=dt;
+       while(remain>0){const sub=Math.min(remain,1/60);Escape.tick(flight,sub,x,y);remain-=sub}
+       flightEvents(dt);refreshFlight();world.flight(flight);
+       if(flight.end)modal('end')
+     }else{
      if(active()){
        const input={forward:stick.forward+down('KeyW')-down('KeyS'),side:stick.side+down('KeyD')-down('KeyA'),
          turn:down('ArrowRight')-down('ArrowLeft'),look:down('ArrowUp')-down('ArrowDown'),
@@ -245,7 +335,9 @@
        toast-=dt;injury-=dt;process();refresh()
      }
      world.draw(s,mode,dt);
-     if(s.end)modal('end')
+     if(s.end==='launch')launch();
+     else if(s.end)modal('end')
+     }
    }
    requestAnimationFrame(frame)
  }

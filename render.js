@@ -4,7 +4,7 @@ function Visuals(canvas){
  renderer.setClearColor(0x030609);
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(68,1,.045,145);
  camera.rotation.order='YXZ';scene.add(camera);scene.fog=new T.FogExp2(0x293842,.026);
- const {dust,halo,signMap}=BuildStation(T,scene);
+ const {dust,halo,signMap,skyMap}=BuildStation(T,scene);
  const attach=(node,parent=scene,x=0,y=0,z=0)=>{parent.add(node);node.position.set(x,y,z);return node};
  const group=(...a)=>attach(new T.Group(),...a);
  const geom=(geometry,material,...a)=>attach(new T.Mesh(geometry,material),...a);
@@ -105,6 +105,8 @@ function Visuals(canvas){
  const beamMat=color(0xffffff,{transparent:true,depthWrite:false,blending:T.AdditiveBlending});
  const beam=box(scene,beamMat,0,0,0,.022,.022,1),flare=halo(0,0,0,0xffc584,2.8,2.8,.85);
  const shock=band(scene,beamMat,0,0,0,1);
+ let flightScene;
+ function flight(f){(flightScene??=BuildFlight(T,skyMap)).draw(renderer,f,ratio,reduced)}
  let hitAt=-99,now=0,reduced=false,ratio;
  function pulse(e){
    hitAt=now;const {x,y,z}=e.point;
@@ -163,5 +165,5 @@ function Visuals(canvas){
    shock.scale.setScalar(.11+.72*u);beamMat.opacity=Math.max(0,1-u);flare.material.opacity=Math.max(0,(1-u)*(reduced?.28:.74));
    renderer.render(scene,camera)
  }
- return {draw,pulse,resize}
+ return {draw,pulse,resize,flight}
 }

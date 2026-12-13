@@ -8,7 +8,7 @@ x=x/W*2-1;y=1-y/H*2
 x=x*W/H
 xp=x*.9397+y*.342;yp=y*.9397-x*.342
 def n(xx,yy,scale=1):
- return map_coordinates(rng.normal(size=(128,128)).astype('f'),[yy*scale,xx*scale],order=1,mode='wrap')
+ return map_coordinates(rng.normal(size=(128,128)).astype('f'),[yy*scale,xx*scale],order=1,mode='grid-wrap')
 def a(c):return np.array(c,dtype='f')
 r=.601
 q=xp/r;p=yp/r
@@ -41,4 +41,8 @@ img+=a([134,168,184])*atmos[...,None]
 strength*=np.where((p>0)&(d<1),0,1)
 img=img*(1-strength[...,None])+a([199,175,149])*strength[...,None]*np.clip(.8-q[...,None]*.24,.14,1)
 img+=rng.normal(size=(H,W,1))*1.32
+# Fade out the sky plate edges for a seamless portrait crop during flight.
+edge=np.minimum(np.minimum(1-abs(x)/(W/H),1-abs(y)),.096)/.096
+edge=edge**2*(3-2*edge)
+img=img*edge[...,None]+a([4,8,13])*(1-edge[...,None])
 Image.fromarray(img.clip(0,255).astype('uint8')).save('../saturn.webp',quality=92,method=6)

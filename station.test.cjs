@@ -65,11 +65,11 @@ for(const first of ['A','B']){
   if(evacuate){
    face(0);walk(15.6);assert.ok(S.nearExit(s));
    advance(1,{interact:true});advance(.12);assert.equal(s.hold,0);
-   advance(1.4,{interact:true});assert.equal(s.end,'safe')
+   advance(1.4,{interact:true});assert.equal(s.end,'launch')
   }else{
    advance(33);assert.equal(s.end,'timeout')
   }
   const t=s.t;advance(1);assert.equal(t,s.t)
  }
 }
-console.log('PASS: closed hatch, frequency matching, cooldown, relink expiry, probe damage, failure, incorrect sequence, both route orders, interrupted extraction, rescue and timeout.');
+console.log('PASS: closed hatch, frequency matching, cooldown, relink expiry, probe damage, failure, incorrect sequence, both route orders, interrupted extraction, pod launch and timeout.');

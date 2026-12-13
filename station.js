@@ -168,7 +168,7 @@ const Station=(()=>{
   if(s.integrity<=0){s.end='lost';return}
   if(s.open[2]&&(s.escape-=dt)<=0){s.end='timeout';return}
   s.hold=nearExit(s)&&input.interact?s.hold+dt:0;
-  if(s.hold>=1.35)s.end='safe'
+  if(s.hold>=1.35)s.end='launch'
  }
  return {rooms,gear,partitions,tones,colors,limits,create,aim,ray,tick,pulse,toggle,done,nearExit,room,track,objective,collides}
 })();

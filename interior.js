@@ -88,7 +88,7 @@ function BuildStation(T,scene){
    stamp(plane,panels.get(k),x,y,z,w,h,1,rot)
  }
  // The orbital environment is an original, precomputed sky plate behind real windows.
- const skyMap=new T.TextureLoader().load('./saturn.webp');skyMap.colorSpace=T.SRGBColorSpace;
+ const skyMap=new T.TextureLoader().load('./saturn.webp?v=2');skyMap.colorSpace=T.SRGBColorSpace;
  const sky=new T.Mesh(new T.PlaneGeometry(157,88.3),new T.MeshBasicMaterial({map:skyMap,fog:false}));
  sky.position.set(4,13.2,-92);scene.add(sky);
  const stars=[];for(let k=0;k<780;k++)stars.push((rand()-.5)*152,rand()*44-19,-47-rand()*26);
@@ -295,5 +295,5 @@ function BuildStation(T,scene){
  for(const [x,y,z,col,p,range] of [[0,4.29,2,0xb0e5f7,52,12],[0,3.92,-5.2,0xffcc89,63,10],[-14.7,3.24,0,0xffaa65,84,10],[14.7,3.24,0,0x7ecaff,84,10]]){
    const a=new T.PointLight(col,p,range,2);a.position.set(x,y,z);scene.add(a)
  }
- return {dust,halo,signMap:texture}
+ return {dust,halo,signMap:texture,skyMap}
 }
